@@ -1,20 +1,32 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { WordFrequency } from '../types';
 
 interface WordCloudViewProps {
   words: WordFrequency[];
   onWordClick: (word: string) => void;
-  colorMode: 'sentiment' | 'pos';
+  colorMode?: 'sentiment' | 'pos';
+  maxWords?: number;
 }
 
-export const WordCloudView: React.FC<WordCloudViewProps> = ({ words, onWordClick, colorMode }) => {
-  const topWords = useMemo(() => words.slice(0, 60), [words]);
+export const WordCloudView: React.FC<WordCloudViewProps> = ({
+  words,
+  onWordClick,
+  colorMode = 'sentiment',
+  maxWords = 60,
+}) => {
+  const [activeColorMode, setActiveColorMode] = useState<'sentiment' | 'pos'>(colorMode);
+
+  useEffect(() => {
+    setActiveColorMode(colorMode);
+  }, [colorMode]);
+
+  const topWords = useMemo(() => words.slice(0, maxWords), [words, maxWords]);
 
   const maxCount = useMemo(() => Math.max(...topWords.map(w => w.count), 1), [topWords]);
   const minCount = useMemo(() => Math.min(...topWords.map(w => w.count), 1), [topWords]);
 
   const getWordColor = (w: WordFrequency) => {
-    if (colorMode === 'sentiment') {
+    if (activeColorMode === 'sentiment') {
       if (w.sentimentAvg > 0.4) return '#10b981'; // green
       if (w.sentimentAvg < -0.4) return '#ef4444'; // red
       return '#64748b'; // slate
@@ -30,15 +42,51 @@ export const WordCloudView: React.FC<WordCloudViewProps> = ({ words, onWordClick
 
   return (
     <div className="w-full bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between mb-4 pb-3 border-b border-slate-100 gap-2">
+      <div className="flex flex-wrap items-center justify-between mb-4 pb-3 border-b border-slate-100 gap-3">
         <div>
-          <h3 className="text-base font-semibold text-slate-800">ワードクラウド (Top 60単語)</h3>
+          <h3 className="text-base font-semibold text-slate-800">ワードクラウド (Top {maxWords}単語)</h3>
           <p className="text-xs text-slate-500">文字の大きさは出現頻度を表します。クリックするとその単語を含む回答を即座に絞り込みます。</p>
         </div>
-        <div className="flex items-center gap-3 text-xs">
-          <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>好意・ポジティブ</span>
-          <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-slate-400"></span>中立</span>
-          <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-red-500"></span>不満・ネガティブ</span>
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+            <button
+              type="button"
+              onClick={() => setActiveColorMode('sentiment')}
+              className={`px-2.5 py-1 rounded-md font-medium transition ${
+                activeColorMode === 'sentiment'
+                  ? 'bg-white text-indigo-600 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              感情カラー
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveColorMode('pos')}
+              className={`px-2.5 py-1 rounded-md font-medium transition ${
+                activeColorMode === 'pos'
+                  ? 'bg-white text-indigo-600 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              品詞カラー
+            </button>
+          </div>
+
+          {activeColorMode === 'sentiment' ? (
+            <div className="flex items-center gap-3">
+              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>好意・ポジティブ</span>
+              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-slate-400"></span>中立</span>
+              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-red-500"></span>不満・ネガティブ</span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-3">
+              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-blue-500"></span>名詞</span>
+              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>形容詞</span>
+              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-violet-500"></span>動詞</span>
+              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-slate-400"></span>その他</span>
+            </div>
+          )}
         </div>
       </div>
 

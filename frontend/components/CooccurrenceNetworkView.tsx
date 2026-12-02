@@ -10,6 +10,8 @@ interface CooccurrenceNetworkProps {
   setMinCooc: (v: number) => void;
   minJaccard: number;
   setMinJaccard: (v: number) => void;
+  topN: number;
+  setTopN: (v: number) => void;
 }
 
 interface SimNode extends CooccurrenceNode {
@@ -26,7 +28,9 @@ export const CooccurrenceNetworkView: React.FC<CooccurrenceNetworkProps> = ({
   minCooc,
   setMinCooc,
   minJaccard,
-  setMinJaccard
+  setMinJaccard,
+  topN,
+  setTopN
 }) => {
   const [zoom, setZoom] = useState(1);
   const [selectedWord, setSelectedWord] = useState<string | null>(null);
@@ -191,7 +195,20 @@ export const CooccurrenceNetworkView: React.FC<CooccurrenceNetworkProps> = ({
         </div>
 
         {/* コントロール群 */}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-1.5 text-xs text-slate-600 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg">
+            <span>抽出語数 {topN}語</span>
+            <input
+              type="range"
+              min="15"
+              max="60"
+              step="5"
+              value={topN}
+              onChange={(e) => setTopN(Number(e.target.value))}
+              className="w-16 accent-indigo-600 cursor-pointer"
+            />
+          </div>
+
           <div className="flex items-center gap-1.5 text-xs text-slate-600 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg">
             <Sliders className="w-3.5 h-3.5 text-slate-400" />
             <span>共起回数 &ge; {minCooc}</span>
@@ -253,8 +270,9 @@ export const CooccurrenceNetworkView: React.FC<CooccurrenceNetworkProps> = ({
           className="w-full h-[480px] cursor-grab active:cursor-grabbing select-none"
           onMouseMove={handleMouseMove}
           onMouseUp={handleMouseUp}
+          onMouseLeave={handleMouseUp}
         >
-          <g transform={`scale(${zoom})`} transform-origin="center center">
+          <g transform={`translate(${width / 2}, ${height / 2}) scale(${zoom}) translate(${-width / 2}, ${-height / 2})`}>
             {/* エッジ線 */}
             {edges.map((e, idx) => {
               const src = nodeMap.get(e.source);

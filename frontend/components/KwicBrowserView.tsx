@@ -6,12 +6,30 @@ interface KwicBrowserProps {
   rows: SurveyRow[];
   initialKeyword?: string;
   scoreCols?: string[];
+  selectedQuestion?: string;
 }
 
-export const KwicBrowserView: React.FC<KwicBrowserProps> = ({ rows, initialKeyword = '', scoreCols = [] }) => {
+function getAttributeLabel(r: SurveyRow): string {
+  if (r.attributes && Object.keys(r.attributes).length > 0) {
+    const joined = Object.values(r.attributes)
+      .map(v => (v ?? '').trim())
+      .filter(Boolean)
+      .join(' / ');
+    if (joined) return joined;
+  }
+  return r.category || '';
+}
+
+export const KwicBrowserView: React.FC<KwicBrowserProps> = ({
+  rows,
+  initialKeyword = '',
+  scoreCols = [],
+  selectedQuestion = 'ALL',
+}) => {
   const [searchWord, setSearchWord] = useState(initialKeyword);
   const [sentimentFilter, setSentimentFilter] = useState<string>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [showOtherQuestions, setShowOtherQuestions] = useState(false);
   const [page, setPage] = useState(1);
   const pageSize = 15;
 
@@ -22,14 +40,17 @@ export const KwicBrowserView: React.FC<KwicBrowserProps> = ({ rows, initialKeywo
 
   const categories = useMemo(() => {
     const set = new Set<string>();
-    rows.forEach(r => { if (r.category) set.add(r.category); });
+    rows.forEach(r => {
+      const label = getAttributeLabel(r);
+      if (label) set.add(label);
+    });
     return Array.from(set);
   }, [rows]);
 
   const filteredRows = useMemo(() => {
     return rows.filter((r) => {
       if (sentimentFilter !== 'all' && r.sentiment !== sentimentFilter) return false;
-      if (categoryFilter !== 'all' && r.category !== categoryFilter) return false;
+      if (categoryFilter !== 'all' && getAttributeLabel(r) !== categoryFilter) return false;
       if (searchWord.trim() && !r.text.toLowerCase().includes(searchWord.trim().toLowerCase())) return false;
       return true;
     });
@@ -57,16 +78,18 @@ export const KwicBrowserView: React.FC<KwicBrowserProps> = ({ rows, initialKeywo
   // CSVエクスポート
   const exportCsv = () => {
     const scoreHeaders = scoreCols.length > 0 ? scoreCols.join(',') : '満足度スコア';
-    const header = `ID,回答テキスト,属性カテゴリ,${scoreHeaders},感情判定,文字数\n`;
+    const header = `ID,回答テキスト,属性カテゴリ,${scoreHeaders},感情判定,感情スコア,文字数\n`;
     const body = filteredRows
       .map(r => {
         let scoresCsv = '';
         if (scoreCols.length > 0) {
-            scoresCsv = scoreCols.map(col => r.scores?.[col] ?? '').join(',');
+          scoresCsv = scoreCols.map(col => r.scores?.[col] ?? '').join(',');
         } else {
-            scoresCsv = String(r.score || '');
+          scoresCsv = r.score !== undefined ? String(r.score) : '';
         }
-        return `"${r.id}","${r.text.replace(/"/g, '""')}","${r.category || ''}",${scoresCsv},"${r.sentiment || ''}",${r.wordCount || 0}`;
+        const attrLabel = getAttributeLabel(r).replace(/"/g, '""');
+        const sentimentScoreVal = r.sentimentScore !== undefined ? r.sentimentScore : '';
+        return `"${r.id}","${r.text.replace(/"/g, '""')}","${attrLabel}",${scoresCsv},"${r.sentiment || ''}",${sentimentScoreVal},${r.wordCount || 0}`;
       })
       .join('\n');
     const blob = new Blob([new Uint8Array([0xEF, 0xBB, 0xBF]), header + body], { type: 'text/csv;charset=utf-8' });
@@ -91,13 +114,27 @@ export const KwicBrowserView: React.FC<KwicBrowserProps> = ({ rows, initialKeywo
           </p>
         </div>
 
-        <button
-          onClick={exportCsv}
-          className="flex items-center gap-1.5 text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium px-3 py-1.5 rounded-lg transition"
-        >
-          <Download className="w-3.5 h-3.5" />
-          現在の絞り込みをCSV出力 ({filteredRows.length}件)
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          {selectedQuestion && selectedQuestion !== 'ALL' && (
+            <label className="flex items-center gap-1.5 text-xs text-slate-600 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={showOtherQuestions}
+                onChange={(e) => setShowOtherQuestions(e.target.checked)}
+                className="rounded text-indigo-600 focus:ring-indigo-500"
+              />
+              他設問の回答も併記する
+            </label>
+          )}
+
+          <button
+            onClick={exportCsv}
+            className="flex items-center gap-1.5 text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium px-3 py-1.5 rounded-lg transition"
+          >
+            <Download className="w-3.5 h-3.5" />
+            現在の絞り込みをCSV出力 ({filteredRows.length}件)
+          </button>
+        </div>
       </div>
 
       {/* フィルタバー */}
@@ -166,6 +203,19 @@ export const KwicBrowserView: React.FC<KwicBrowserProps> = ({ rows, initialKeywo
                 ? 'bg-red-50 text-red-700 border-red-200'
                 : 'bg-slate-100 text-slate-700 border-slate-200';
 
+            const attrLabel = getAttributeLabel(r);
+            const scoreStr =
+              r.sentimentScore !== undefined
+                ? ` (${r.sentimentScore > 0 ? '+' : ''}${r.sentimentScore})`
+                : '';
+
+            const textEntries =
+              r.texts && Object.keys(r.texts).length > 0
+                ? selectedQuestion && selectedQuestion !== 'ALL' && !showOtherQuestions
+                  ? Object.entries(r.texts).filter(([qName]) => qName === selectedQuestion)
+                  : Object.entries(r.texts)
+                : [];
+
             return (
               <div
                 key={r.id}
@@ -174,9 +224,9 @@ export const KwicBrowserView: React.FC<KwicBrowserProps> = ({ rows, initialKeywo
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2 text-xs text-slate-500">
                   <div className="flex items-center gap-2">
                     <span className="font-mono font-bold text-slate-700">{r.id}</span>
-                    {r.category && (
+                    {attrLabel && (
                       <span className="bg-white px-2 py-0.5 rounded border border-slate-200 text-slate-600">
-                        {r.category}
+                        {attrLabel}
                       </span>
                     )}
                     {scoreCols.length > 0 ? (
@@ -186,7 +236,7 @@ export const KwicBrowserView: React.FC<KwicBrowserProps> = ({ rows, initialKeywo
                           {col}: {r.scores[col]}
                         </span>
                       ))
-                    ) : r.score && (
+                    ) : r.score !== undefined && (
                       <span className="flex items-center text-amber-500 font-medium">
                         <Star className="w-3 h-3 fill-amber-400 mr-0.5" />
                         ★ {r.score}
@@ -196,15 +246,16 @@ export const KwicBrowserView: React.FC<KwicBrowserProps> = ({ rows, initialKeywo
                   <div className="flex items-center gap-2">
                     <span className={`px-2 py-0.5 rounded border text-[11px] font-medium ${badgeBg}`}>
                       {r.sentiment === 'positive' ? 'ポジティブ' : r.sentiment === 'negative' ? 'ネガティブ' : '中立'}
+                      {scoreStr}
                     </span>
                     <span>{r.wordCount}文字</span>
                   </div>
                 </div>
                 <div className="text-sm text-slate-800 leading-relaxed space-y-2">
-                  {r.texts && Object.keys(r.texts).length > 0 ? (
-                    Object.entries(r.texts).map(([qName, qText], idx) => (
+                  {textEntries.length > 0 ? (
+                    textEntries.map(([qName, qText], idx) => (
                       <div key={idx} className="flex flex-col gap-0.5">
-                        {Object.keys(r.texts).length > 1 && (
+                        {textEntries.length > 1 && (
                           <span className="text-xs font-medium text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded w-fit">
                             {qName}
                           </span>

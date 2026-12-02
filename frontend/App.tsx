@@ -1,9 +1,23 @@
 import React, { useState, useEffect, useMemo, useTransition } from 'react';
 import Papa from 'papaparse';
 import encoding from 'encoding-japanese';
-import { SurveyRow, WordToken, WordFrequency, PosType, ColumnMappingConfig, SavedAnalysisConfig, ExcludeOptions } from './types';
+import {
+  SurveyRow,
+  WordToken,
+  PosType,
+  ColumnMappingConfig,
+  SavedAnalysisConfig,
+  ExcludeOptions,
+  SentimentConfig,
+  TextMiningRuleConfig
+} from './types';
 import {
   DEFAULT_STOPWORDS,
+  DEFAULT_SENTIMENT_CONFIG,
+  DEFAULT_MINING_RULES,
+  buildSentimentDict,
+  buildSynonymMap,
+  buildCompoundList,
   tokenizeText,
   calculateRowSentiment,
   computeWordFrequencies,
@@ -17,6 +31,7 @@ import { SentimentAnalysisView } from './components/SentimentAnalysisView';
 import { KwicBrowserView } from './components/KwicBrowserView';
 import { HelpModal } from './components/HelpModal';
 import { ColumnMappingModal } from './components/ColumnMappingModal';
+import { DictionarySettingsModal } from './components/DictionarySettingsModal';
 import { SegmentComparisonView } from './components/SegmentComparisonView';
 import {
   FileText,
@@ -36,7 +51,8 @@ import {
   Download,
   Filter,
   Settings,
-  Star
+  Star,
+  BookOpen
 } from 'lucide-react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip } from 'recharts';
 
@@ -49,12 +65,22 @@ const DEFAULT_EXCLUDE_OPTIONS: ExcludeOptions = {
   dependent: true,
 };
 
+function getPosLabel(pos: PosType): string {
+  switch (pos) {
+    case 'noun': return '名詞';
+    case 'adj': return '形容詞';
+    case 'verb': return '動詞';
+    default: return 'その他';
+  }
+}
+
 export default function App() {
   const [baseRows, setBaseRows] = useState<SurveyRow[]>([]);
   const [rows, setRows] = useState<SurveyRow[]>([]);
   const [tokenMap, setTokenMap] = useState<Map<string, WordToken[]>>(new Map());
   const [activeTab, setActiveTab] = useState<'dashboard' | 'frequencies' | 'cloud' | 'network' | 'ngrams' | 'sentiment' | 'kwic' | 'segment'>('dashboard');
   const [isHelpOpen, setIsHelpOpen] = useState(false);
+  const [isDictModalOpen, setIsDictModalOpen] = useState(false);
 
   // 設定・フィルタ
   const [posNoun, setPosNoun] = useState(true);
@@ -64,8 +90,12 @@ export default function App() {
   const [customStopwordsStr, setCustomStopwordsStr] = useState('');
   const [networkMinCooc, setNetworkMinCooc] = useState(4);
   const [networkMinJaccard, setNetworkMinJaccard] = useState(0.08);
+  const [networkTopN, setNetworkTopN] = useState(28);
+  const [ngramLength, setNgramLength] = useState<2 | 3>(2);
   const [kwicSearchQuery, setKwicSearchQuery] = useState('');
   const [excludeOptions, setExcludeOptions] = useState<ExcludeOptions>(DEFAULT_EXCLUDE_OPTIONS);
+  const [sentimentConfig, setSentimentConfig] = useState<SentimentConfig>(DEFAULT_SENTIMENT_CONFIG);
+  const [miningRules, setMiningRules] = useState<TextMiningRuleConfig>(DEFAULT_MINING_RULES);
 
   // 複数項目分析用の状態
   const [columnMapping, setColumnMapping] = useState<ColumnMappingConfig>({ textCols: [], attributeCols: [], scoreCols: [] });
@@ -87,6 +117,11 @@ export default function App() {
 
   // localStorageからの復元
   useEffect(() => {
+    let restoredStopwords: string | undefined;
+    let restoredExclude: ExcludeOptions | undefined;
+    let restoredSentiment: SentimentConfig | undefined;
+    let restoredRules: TextMiningRuleConfig | undefined;
+
     const saved = localStorage.getItem('textMinerSettings');
     if (saved) {
       try {
@@ -97,15 +132,32 @@ export default function App() {
           setPosVerb(parsed.posFilter.includes('verb'));
         }
         if (parsed.minFreq) setMinFreq(parsed.minFreq);
-        if (parsed.customStopwords !== undefined) setCustomStopwordsStr(parsed.customStopwords);
+        if (parsed.customStopwords !== undefined) {
+          setCustomStopwordsStr(parsed.customStopwords);
+          restoredStopwords = parsed.customStopwords;
+        }
         if (parsed.cooccurrenceMinFreq) setNetworkMinCooc(parsed.cooccurrenceMinFreq);
         if (parsed.jaccardThreshold) setNetworkMinJaccard(parsed.jaccardThreshold);
-        if (parsed.excludeOptions) setExcludeOptions(parsed.excludeOptions);
+        if (parsed.cooccurrenceTopN) setNetworkTopN(parsed.cooccurrenceTopN);
+        if (parsed.excludeOptions) {
+          setExcludeOptions(parsed.excludeOptions);
+          restoredExclude = parsed.excludeOptions;
+        }
+        if (parsed.sentimentConfig) {
+          const mergedSentiment = { ...DEFAULT_SENTIMENT_CONFIG, ...parsed.sentimentConfig };
+          setSentimentConfig(mergedSentiment);
+          restoredSentiment = mergedSentiment;
+        }
+        if (parsed.miningRules) {
+          const mergedRules = { ...DEFAULT_MINING_RULES, ...parsed.miningRules };
+          setMiningRules(mergedRules);
+          restoredRules = mergedRules;
+        }
       } catch (e) {
         console.error('Failed to parse saved settings', e);
       }
     }
-    loadSample(1200);
+    loadSample(1200, restoredStopwords, restoredExclude, restoredSentiment, restoredRules);
   }, []);
 
   // localStorageへの自動保存
@@ -120,13 +172,22 @@ export default function App() {
       customStopwords: customStopwordsStr,
       cooccurrenceMinFreq: networkMinCooc,
       jaccardThreshold: networkMinJaccard,
-      excludeOptions
+      cooccurrenceTopN: networkTopN,
+      excludeOptions,
+      sentimentConfig,
+      miningRules
     };
     localStorage.setItem('textMinerSettings', JSON.stringify(settings));
-  }, [posNoun, posAdj, posVerb, minFreq, customStopwordsStr, networkMinCooc, networkMinJaccard, excludeOptions]);
+  }, [posNoun, posAdj, posVerb, minFreq, customStopwordsStr, networkMinCooc, networkMinJaccard, networkTopN, excludeOptions, sentimentConfig, miningRules]);
 
   // サンプルデータ生成と解析
-  const loadSample = (count: number) => {
+  const loadSample = (
+    count: number,
+    overrideStopwordsStr?: string,
+    overrideExcludeOptions?: ExcludeOptions,
+    overrideSentimentConfig?: SentimentConfig,
+    overrideMiningRules?: TextMiningRuleConfig
+  ) => {
     setIsProcessing(true);
     setProgress(15);
     setTimeout(() => {
@@ -142,7 +203,7 @@ export default function App() {
       setScoreFilterMin('');
       setScoreFilterMax('');
       setBaseRows(sample);
-      processDataset(sample, undefined, 'ALL');
+      processDataset(sample, overrideStopwordsStr, 'ALL', overrideExcludeOptions, overrideSentimentConfig, overrideMiningRules);
     }, 50);
   };
 
@@ -214,7 +275,10 @@ export default function App() {
       customStopwords: customStopwordsStr,
       cooccurrenceMinFreq: networkMinCooc,
       jaccardThreshold: networkMinJaccard,
-      excludeOptions
+      cooccurrenceTopN: networkTopN,
+      excludeOptions,
+      sentimentConfig,
+      miningRules
     };
     
     const blob = new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' });
@@ -246,7 +310,19 @@ export default function App() {
         if (config.customStopwords !== undefined) setCustomStopwordsStr(config.customStopwords);
         if (config.cooccurrenceMinFreq) setNetworkMinCooc(config.cooccurrenceMinFreq);
         if (config.jaccardThreshold) setNetworkMinJaccard(config.jaccardThreshold);
+        if (config.cooccurrenceTopN) setNetworkTopN(config.cooccurrenceTopN);
         if (config.excludeOptions) setExcludeOptions(config.excludeOptions);
+
+        const nextSentiment = config.sentimentConfig
+          ? { ...DEFAULT_SENTIMENT_CONFIG, ...config.sentimentConfig }
+          : sentimentConfig;
+        if (config.sentimentConfig) setSentimentConfig(nextSentiment);
+
+        const nextRules = config.miningRules
+          ? { ...DEFAULT_MINING_RULES, ...config.miningRules }
+          : miningRules;
+        if (config.miningRules) setMiningRules(nextRules);
+
         if (config.columnMapping) {
           setColumnMapping(config.columnMapping);
           if (config.columnMapping.scoreCols && config.columnMapping.scoreCols.length > 0) {
@@ -257,7 +333,14 @@ export default function App() {
         alert('設定プロファイルを読み込みました。');
 
         if (baseRows.length > 0) {
-          processDataset(baseRows, config.customStopwords, undefined, config.excludeOptions);
+          processDataset(
+            baseRows,
+            config.customStopwords,
+            undefined,
+            config.excludeOptions,
+            nextSentiment,
+            nextRules
+          );
         }
       } catch (err) {
         alert('設定ファイルの読み込みに失敗しました。');
@@ -286,8 +369,11 @@ export default function App() {
           
           const scores: Record<string, number> = {};
           config.scoreCols.forEach(c => {
-             const val = Number(row[c]);
-             if (!isNaN(val)) scores[c] = val;
+             const rawStr = (row[c] ?? '').trim();
+             if (rawStr !== '') {
+               const val = Number(rawStr);
+               if (!isNaN(val)) scores[c] = val;
+             }
           });
           
           const combinedText = config.textCols
@@ -304,7 +390,7 @@ export default function App() {
             attributes,
             scores,
             category: config.attributeCols.length > 0 ? row[config.attributeCols[0]] || '一般' : '一般',
-            score: config.scoreCols.length > 0 ? Number(row[config.scoreCols[0]]) || undefined : undefined,
+            score: config.scoreCols.length > 0 ? scores[config.scoreCols[0]] : undefined,
             wordCount: combinedText.length
           });
         }
@@ -327,12 +413,25 @@ export default function App() {
   };
 
   // データセットのローカル形態素解析・センチメント付与
-  const processDataset = (rawRows: SurveyRow[], overrideStopwordsStr?: string, targetQ?: string, overrideExcludeOptions?: ExcludeOptions) => {
+  const processDataset = (
+    rawRows: SurveyRow[],
+    overrideStopwordsStr?: string,
+    targetQ?: string,
+    overrideExcludeOptions?: ExcludeOptions,
+    overrideSentimentConfig?: SentimentConfig,
+    overrideMiningRules?: TextMiningRuleConfig
+  ) => {
     setProgress(30);
 
     const targetStopwordsStr = overrideStopwordsStr !== undefined ? overrideStopwordsStr : customStopwordsStr;
     const questionToProcess = targetQ !== undefined ? targetQ : selectedQuestion;
     const targetExcludeOptions = overrideExcludeOptions !== undefined ? overrideExcludeOptions : excludeOptions;
+    const targetSentimentConfig = overrideSentimentConfig !== undefined ? overrideSentimentConfig : sentimentConfig;
+    const targetMiningRules = overrideMiningRules !== undefined ? overrideMiningRules : miningRules;
+
+    const activeSentimentDict = buildSentimentDict(targetSentimentConfig);
+    const activeSynonymMap = buildSynonymMap(targetMiningRules.synonymRules);
+    const activeCompoundWords = buildCompoundList(targetMiningRules.compoundWords);
 
     // ストップワードの結合
     const stopwordSet = new Set(DEFAULT_STOPWORDS);
@@ -360,8 +459,15 @@ export default function App() {
           targetText = r.texts[questionToProcess] || '';
         }
 
-        const tokens = tokenizeText(targetText, stopwordSet, targetExcludeOptions);
-        const sentiment = calculateRowSentiment(targetText, tokens);
+        const tokens = tokenizeText(
+          targetText,
+          stopwordSet,
+          targetExcludeOptions,
+          activeSentimentDict,
+          activeSynonymMap,
+          activeCompoundWords
+        );
+        const sentiment = calculateRowSentiment(targetText, tokens, targetSentimentConfig);
 
         tokensResult.set(r.id, tokens);
         enrichedRows.push({
@@ -439,12 +545,12 @@ export default function App() {
   }, [filteredRows, tokenMap, minFreq, activePosFilter, selectedScoreCol]);
 
   const cooccurrenceData = useMemo(() => {
-    return computeCooccurrence(filteredRows, tokenMap, 28, networkMinCooc, networkMinJaccard);
-  }, [filteredRows, tokenMap, networkMinCooc, networkMinJaccard]);
+    return computeCooccurrence(filteredRows, tokenMap, networkTopN, networkMinCooc, networkMinJaccard, activePosFilter);
+  }, [filteredRows, tokenMap, networkTopN, networkMinCooc, networkMinJaccard, activePosFilter]);
 
   const ngrams = useMemo(() => {
-    return computeNgrams(filteredRows, tokenMap, 2, minFreq);
-  }, [filteredRows, tokenMap, minFreq]);
+    return computeNgrams(filteredRows, tokenMap, ngramLength, minFreq);
+  }, [filteredRows, tokenMap, ngramLength, minFreq]);
 
   // サマリー計算
   const summary = useMemo(() => {
@@ -492,6 +598,21 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-slate-100">
       {/* ヘルプモーダル (README) */}
       <HelpModal isOpen={isHelpOpen} onClose={() => setIsHelpOpen(false)} />
+
+      {/* ユーザー辞書・判定ルール設定モーダル */}
+      <DictionarySettingsModal
+        isOpen={isDictModalOpen}
+        onClose={() => setIsDictModalOpen(false)}
+        sentimentConfig={sentimentConfig}
+        miningRules={miningRules}
+        onApply={(nextSentiment, nextRules) => {
+          setSentimentConfig(nextSentiment);
+          setMiningRules(nextRules);
+          if (baseRows.length > 0) {
+            processDataset(baseRows, undefined, undefined, undefined, nextSentiment, nextRules);
+          }
+        }}
+      />
 
       {/* CSVインポート設定モーダル */}
       <ColumnMappingModal
@@ -551,6 +672,15 @@ export default function App() {
             )}
 
             <div className="h-4 w-px bg-slate-200 shrink-0 mx-0.5"></div>
+
+            <button
+              onClick={() => setIsDictModalOpen(true)}
+              className="flex items-center gap-1.5 text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-medium px-2.5 py-1.5 rounded-lg transition border border-indigo-200 whitespace-nowrap shrink-0"
+              title="極性辞書・閾値・同義語・複合語を設定"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              辞書・判定設定
+            </button>
 
             <button
               onClick={handleExportConfig}
@@ -635,7 +765,7 @@ export default function App() {
             }`}
           >
             <Layers className="w-4 h-4" />
-            2-gram 連語
+            {ngramLength}-gram 連語
           </button>
 
           <button
@@ -889,10 +1019,20 @@ export default function App() {
                     setMinFreq(3);
                     setCustomStopwordsStr('');
                     setExcludeOptions(DEFAULT_EXCLUDE_OPTIONS);
-                    processDataset(baseRows, '', undefined, DEFAULT_EXCLUDE_OPTIONS);
+                    setSentimentConfig(DEFAULT_SENTIMENT_CONFIG);
+                    setMiningRules(DEFAULT_MINING_RULES);
+                    setNetworkTopN(28);
+                    processDataset(
+                      baseRows,
+                      '',
+                      undefined,
+                      DEFAULT_EXCLUDE_OPTIONS,
+                      DEFAULT_SENTIMENT_CONFIG,
+                      DEFAULT_MINING_RULES
+                    );
                   }}
                   className="px-2.5 py-1 text-xs text-slate-500 hover:text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-300 rounded transition"
-                  title="解析設定を初期値に戻す"
+                  title="解析設定（辞書・ルール含む）を初期値に戻す"
                 >
                   設定を初期化
                 </button>
@@ -1065,9 +1205,10 @@ export default function App() {
 
               {/* ワードクラウド簡易プレビュー */}
               <WordCloudView
-                words={wordFrequencies.slice(0, 35)}
+                words={wordFrequencies}
                 onWordClick={handleWordDrilldown}
                 colorMode="sentiment"
+                maxWords={35}
               />
             </div>
           </div>
@@ -1111,7 +1252,7 @@ export default function App() {
                         </td>
                         <td className="py-2 px-4">
                           <span className="px-2 py-0.5 rounded text-[11px] bg-slate-100 text-slate-600">
-                            {w.pos === 'noun' ? '名詞' : w.pos === 'adj' ? '形容詞' : '動詞'}
+                            {getPosLabel(w.pos)}
                           </span>
                         </td>
                         <td className="py-2 px-4 font-semibold text-slate-800">{w.count.toLocaleString()}</td>
@@ -1163,6 +1304,7 @@ export default function App() {
             words={wordFrequencies}
             onWordClick={handleWordDrilldown}
             colorMode="sentiment"
+            maxWords={80}
           />
         )}
 
@@ -1176,15 +1318,45 @@ export default function App() {
             setMinCooc={setNetworkMinCooc}
             minJaccard={networkMinJaccard}
             setMinJaccard={setNetworkMinJaccard}
+            topN={networkTopN}
+            setTopN={setNetworkTopN}
           />
         )}
 
-        {/* 5. 2-gram 連語フレーズ */}
+        {/* 5. N-gram 連語フレーズ */}
         {activeTab === 'ngrams' && (
           <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-4">
-            <div className="pb-3 border-b border-slate-100">
-              <h3 className="text-base font-semibold text-slate-800">2-gram (バイグラム) 頻出連語フレーズ</h3>
-              <p className="text-xs text-slate-500">連続して使われた単語の組み合わせ（係り受け・頻出コロケーション）を抽出します。</p>
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+              <div>
+                <h3 className="text-base font-semibold text-slate-800">
+                  {ngramLength}-gram ({ngramLength === 2 ? 'バイグラム' : 'トライグラム'}) 頻出連語フレーズ
+                </h3>
+                <p className="text-xs text-slate-500">連続して使われた単語の組み合わせ（係り受け・頻出コロケーション）を抽出します。</p>
+              </div>
+              <div className="flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setNgramLength(2)}
+                  className={`px-3 py-1 rounded-md font-medium transition ${
+                    ngramLength === 2
+                      ? 'bg-white text-indigo-600 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  2-gram (2語連鎖)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNgramLength(3)}
+                  className={`px-3 py-1 rounded-md font-medium transition ${
+                    ngramLength === 3
+                      ? 'bg-white text-indigo-600 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  3-gram (3語連鎖)
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -1226,7 +1398,12 @@ export default function App() {
 
 {/* 7. KWIC原文ブラウザ */}
 {activeTab === 'kwic' && (
-  <KwicBrowserView rows={filteredRows} initialKeyword={kwicSearchQuery} scoreCols={columnMapping.scoreCols} />
+  <KwicBrowserView
+    rows={filteredRows}
+    initialKeyword={kwicSearchQuery}
+    scoreCols={columnMapping.scoreCols}
+    selectedQuestion={selectedQuestion}
+  />
 )}
       </main>
 

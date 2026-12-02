@@ -1,4 +1,29 @@
-import { PosType, WordToken, SurveyRow, WordFrequency, CooccurrenceEdge, CooccurrenceNode, NgramFreq, ExcludeOptions } from '../types';
+import {
+  PosType,
+  WordToken,
+  SurveyRow,
+  WordFrequency,
+  CooccurrenceEdge,
+  CooccurrenceNode,
+  NgramFreq,
+  ExcludeOptions,
+  SentimentConfig,
+  TextMiningRuleConfig,
+} from '../types';
+
+export const DEFAULT_SENTIMENT_CONFIG: SentimentConfig = {
+  positiveThreshold: 0.8,
+  negativeThreshold: -0.8,
+  enableNegation: true,
+  useDefaultDict: true,
+  customPositiveWords: '',
+  customNegativeWords: '',
+};
+
+export const DEFAULT_MINING_RULES: TextMiningRuleConfig = {
+  synonymRules: '',
+  compoundWords: '',
+};
 
 // 代表的なストップワード（純粋な汎用ノイズ語）
 export const DEFAULT_STOPWORDS = new Set([
@@ -38,6 +63,87 @@ const SENTIMENT_DICT: Record<string, number> = {
   '問題': -1.5, '不具合': -2.5, '固まる': -2, '改善求む': -1.5, 'ストレス': -2.5, '悪化': -2
 };
 
+function parseCustomSentimentEntries(rawStr: string, sign: 1 | -1, dict: Record<string, number>): void {
+  if (!rawStr.trim()) return;
+  const entries = rawStr.split(/[,、\r\n]+/);
+  for (const entry of entries) {
+    const trimmed = entry.trim();
+    if (!trimmed) continue;
+    const colonIdx = trimmed.search(/[:：]/);
+    let word = trimmed;
+    let weight = sign > 0 ? 2 : -2;
+    if (colonIdx !== -1) {
+      word = trimmed.slice(0, colonIdx).trim();
+      const weightStr = trimmed.slice(colonIdx + 1).trim();
+      if (weightStr !== '') {
+        const parsed = Number(weightStr);
+        if (!isNaN(parsed)) {
+          weight = sign > 0 ? Math.abs(parsed) : -Math.abs(parsed);
+        }
+      }
+    }
+    const normalizedWord = word.toLowerCase();
+    if (normalizedWord) {
+      dict[normalizedWord] = weight;
+    }
+  }
+}
+
+/** ユーザー設定を反映した感情極性辞書を構築する */
+export function buildSentimentDict(config?: SentimentConfig): Record<string, number> {
+  const cfg = config || DEFAULT_SENTIMENT_CONFIG;
+  const dict: Record<string, number> = {};
+  if (cfg.useDefaultDict) {
+    for (const [k, v] of Object.entries(SENTIMENT_DICT)) {
+      dict[k.toLowerCase()] = v;
+    }
+  }
+  parseCustomSentimentEntries(cfg.customPositiveWords, 1, dict);
+  parseCustomSentimentEntries(cfg.customNegativeWords, -1, dict);
+  return dict;
+}
+
+/** 同義語・表記ゆれ変換マップを構築する（変換元小文字 -> 代表語小文字） */
+export function buildSynonymMap(synonymRulesStr?: string): Map<string, string> {
+  const map = new Map<string, string>();
+  if (!synonymRulesStr) return map;
+
+  const lines = synonymRulesStr.split(/\r?\n/);
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('//')) continue;
+
+    const parts = trimmed.split(/=>|->|→|＝＞/);
+    if (parts.length < 2) continue;
+
+    const lhs = parts[0];
+    const rhs = parts.slice(1).join('=>').trim().toLowerCase();
+    if (!rhs) continue;
+
+    const sources = lhs.split(/[,、]+/);
+    for (const src of sources) {
+      const normalizedSrc = src.trim().toLowerCase();
+      if (normalizedSrc) {
+        map.set(normalizedSrc, rhs);
+      }
+    }
+  }
+  return map;
+}
+
+/** 分割防止する複合語リストを文字数降順で構築する */
+export function buildCompoundList(compoundStr?: string): string[] {
+  if (!compoundStr) return [];
+  const unique = new Set<string>();
+  for (const part of compoundStr.split(/[,、\r\n]+/)) {
+    const trimmed = part.trim();
+    if (trimmed.length >= 2) {
+      unique.add(trimmed);
+    }
+  }
+  return Array.from(unique).sort((a, b) => b.length - a.length);
+}
+
 // 形態素・品詞簡易推計
 export function estimatePos(word: string): PosType {
   if (word.length <= 1 && /^[ぁ-んァ-ヶ]$/.test(word)) return 'other';
@@ -65,9 +171,25 @@ function getSegmenter(): Intl.Segmenter {
   return segmenterInstance;
 }
 
-export function tokenizeText(text: string, customStopwords: Set<string>, excludeOptions?: ExcludeOptions): WordToken[] {
+function isCustomStopword(word: string, exactStopwords: Set<string>, wildcardPatterns: RegExp[]): boolean {
+  if (exactStopwords.has(word)) return true;
+  for (const pattern of wildcardPatterns) {
+    if (pattern.test(word)) return true;
+  }
+  return false;
+}
+
+export function tokenizeText(
+  text: string,
+  customStopwords: Set<string>,
+  excludeOptions?: ExcludeOptions,
+  sentimentDict?: Record<string, number>,
+  synonymMap?: Map<string, string>,
+  compoundWords?: string[]
+): WordToken[] {
   if (!text) return [];
-  
+
+  const activeSentimentDict = sentimentDict ?? SENTIMENT_DICT;
   const exactStopwords = new Set<string>();
   const wildcardPatterns: RegExp[] = [];
 
@@ -76,7 +198,7 @@ export function tokenizeText(text: string, customStopwords: Set<string>, exclude
     if (!normalizedSw) continue;
 
     if (normalizedSw.includes('*') || normalizedSw.includes('~') || normalizedSw.includes('～')) {
-      let patternStr = normalizedSw
+      const patternStr = normalizedSw
         .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
         .replace(/\*/g, '.*')
         .replace(/[~～]/g, '.*');
@@ -86,88 +208,158 @@ export function tokenizeText(text: string, customStopwords: Set<string>, exclude
     }
   }
 
+  // 複合語の事前特定（長い語優先・重複除外）
+  const compoundMatches: Array<{ start: number; end: number; raw: string; emitted: boolean }> = [];
+  if (compoundWords && compoundWords.length > 0) {
+    const lowerText = text.toLowerCase();
+    for (const cw of compoundWords) {
+      const lowerCw = cw.toLowerCase();
+      if (lowerCw.length < 2) continue;
+      let searchFrom = 0;
+      while (searchFrom <= lowerText.length - lowerCw.length) {
+        const foundIdx = lowerText.indexOf(lowerCw, searchFrom);
+        if (foundIdx === -1) break;
+        const foundEnd = foundIdx + lowerCw.length;
+        const overlaps = compoundMatches.some(m => foundIdx < m.end && foundEnd > m.start);
+        if (!overlaps) {
+          compoundMatches.push({
+            start: foundIdx,
+            end: foundEnd,
+            raw: text.slice(foundIdx, foundEnd),
+            emitted: false,
+          });
+        }
+        searchFrom = foundIdx + 1;
+      }
+    }
+    compoundMatches.sort((a, b) => a.start - b.start);
+  }
+
   const segmenter = getSegmenter();
   const segments = segmenter.segment(text);
   const tokens: WordToken[] = [];
 
+  const emitToken = (raw: string, startIndex: number, endIndex: number, isCompound: boolean) => {
+    const rawLower = raw.toLowerCase();
+    const normalized = synonymMap?.get(rawLower) ?? rawLower;
+
+    if (
+      isCustomStopword(rawLower, exactStopwords, wildcardPatterns) ||
+      (normalized !== rawLower && isCustomStopword(normalized, exactStopwords, wildcardPatterns))
+    ) {
+      return;
+    }
+
+    const pos: PosType = isCompound ? 'noun' : estimatePos(normalized);
+    const sentimentScore = activeSentimentDict[normalized] ?? activeSentimentDict[rawLower] ?? 0;
+
+    tokens.push({
+      word: raw,
+      normalized,
+      pos,
+      sentimentScore,
+      startIndex,
+      endIndex,
+    });
+  };
+
   for (const seg of segments) {
+    const segStart = seg.index;
+    const segEnd = seg.index + seg.segment.length;
+
+    for (const m of compoundMatches) {
+      if (!m.emitted && m.start < segStart) {
+        m.emitted = true;
+        emitToken(m.raw, m.start, m.end, true);
+      }
+    }
+
+    const overlappingCompounds = compoundMatches.filter(m => segStart < m.end && segEnd > m.start);
+    if (overlappingCompounds.length > 0) {
+      for (const m of overlappingCompounds) {
+        if (!m.emitted) {
+          m.emitted = true;
+          emitToken(m.raw, m.start, m.end, true);
+        }
+      }
+      continue;
+    }
+
     if (!seg.isWordLike) continue;
     const raw = seg.segment.trim();
     if (!raw) continue;
-    
+
     const isSymbolOrNumber = SYMBOL_REGEX.test(raw) || NUMBER_REGEX.test(raw);
-    
+
     if (excludeOptions?.symbol && isSymbolOrNumber) continue;
     if (excludeOptions?.symbol && raw.length < 2 && /^[ぁ-んァ-ヶ]$/.test(raw)) continue; // 1文字のひらがな・カタカナノイズ
     if (!excludeOptions && raw.length < 2) continue; // デフォルトの挙動（オプション未指定時）
     if (!excludeOptions && /^[0-9]+$/.test(raw)) continue;
     if (/^[a-zA-Z]$/.test(raw)) continue;
 
-    const normalized = raw.toLowerCase();
-    
-    if (exactStopwords.has(normalized)) continue;
-    
+    const rawLower = raw.toLowerCase();
+
     if (excludeOptions) {
-      if (excludeOptions.particle && WORD_CATEGORIES.particle.has(normalized)) continue;
-      if (excludeOptions.auxiliary && WORD_CATEGORIES.auxiliary.has(normalized)) continue;
-      if (excludeOptions.conjunction && WORD_CATEGORIES.conjunction.has(normalized)) continue;
-      if (excludeOptions.pronoun && WORD_CATEGORIES.pronoun.has(normalized)) continue;
-      if (excludeOptions.dependent && WORD_CATEGORIES.dependent.has(normalized)) continue;
+      if (excludeOptions.particle && WORD_CATEGORIES.particle.has(rawLower)) continue;
+      if (excludeOptions.auxiliary && WORD_CATEGORIES.auxiliary.has(rawLower)) continue;
+      if (excludeOptions.conjunction && WORD_CATEGORIES.conjunction.has(rawLower)) continue;
+      if (excludeOptions.pronoun && WORD_CATEGORIES.pronoun.has(rawLower)) continue;
+      if (excludeOptions.dependent && WORD_CATEGORIES.dependent.has(rawLower)) continue;
     }
 
-    let isWildcardMatch = false;
-    for (const pattern of wildcardPatterns) {
-      if (pattern.test(normalized)) {
-        isWildcardMatch = true;
-        break;
-      }
+    const leadingWs = seg.segment.length - seg.segment.trimStart().length;
+    const startIndex = segStart + leadingWs;
+    const endIndex = startIndex + raw.length;
+
+    emitToken(raw, startIndex, endIndex, false);
+  }
+
+  for (const m of compoundMatches) {
+    if (!m.emitted) {
+      m.emitted = true;
+      emitToken(m.raw, m.start, m.end, true);
     }
-    if (isWildcardMatch) continue;
-
-    const pos = estimatePos(normalized);
-    const sentimentScore = SENTIMENT_DICT[normalized] || 0;
-
-    tokens.push({
-      word: raw,
-      normalized,
-      pos,
-      sentimentScore
-    });
   }
 
   return tokens;
 }
 
 // 1行のセンチメントスコア計算
-export function calculateRowSentiment(text: string, tokens: WordToken[]): { score: number; label: 'positive' | 'neutral' | 'negative' } {
+export function calculateRowSentiment(
+  text: string,
+  tokens: WordToken[],
+  config?: SentimentConfig
+): { score: number; label: 'positive' | 'neutral' | 'negative' } {
+  const cfg = config || DEFAULT_SENTIMENT_CONFIG;
   let scoreSum = 0;
+
   for (const t of tokens) {
     let score = t.sentimentScore;
-    if (score !== 0) {
-      // 否定表現の考慮（直後に「ない」「ません」等が続く場合はスコア反転）
-      const idx = text.indexOf(t.word);
-      if (idx !== -1) {
-        const afterStr = text.slice(idx + t.word.length, idx + t.word.length + 6);
-        if (/^(は|が)?(ない|ませ|無|なく)/.test(afterStr)) {
-          score = score * -1;
-        }
+    if (score !== 0 && cfg.enableNegation) {
+      // 否定表現の考慮（トークン直後の文字列を判定してスコア反転）
+      const afterStr = text.slice(t.endIndex, t.endIndex + 6);
+      if (/^(は|が|も|じゃ|では)?(ない|ませ|無|なく|ず|ぬ)/.test(afterStr)) {
+        score = score * -0.8;
       }
     }
     scoreSum += score;
   }
-  // ネガティブ判定ルール
-  if (/不便|最悪|困っ|使いづら|解約|クレーム|返金|バグ|落ちる/.test(text)) {
-    scoreSum -= 1.5;
-  }
-  if (/最高|素晴らしい|感謝|助かっ|愛用|満足|おすすめ/.test(text)) {
-    scoreSum += 1.5;
+
+  // 定型フレーズ加減点（内蔵辞書使用時のみ適用）
+  if (cfg.useDefaultDict) {
+    if (/不便|最悪|困っ|使いづら|解約|クレーム|返金|バグ|落ちる/.test(text)) {
+      scoreSum -= 1.5;
+    }
+    if (/最高|素晴らしい|感謝|助かっ|愛用|満足|おすすめ/.test(text)) {
+      scoreSum += 1.5;
+    }
   }
 
   let label: 'positive' | 'neutral' | 'negative' = 'neutral';
-  if (scoreSum > 0.8) label = 'positive';
-  else if (scoreSum < -0.8) label = 'negative';
+  if (scoreSum >= cfg.positiveThreshold) label = 'positive';
+  else if (scoreSum <= cfg.negativeThreshold) label = 'negative';
 
-  return { score: scoreSum, label };
+  return { score: Number(scoreSum.toFixed(2)), label };
 }
 
 // 単語出現頻度集計
@@ -244,10 +436,11 @@ export function computeCooccurrence(
   tokenMap: Map<string, WordToken[]>,
   topWordsCount: number = 25,
   minCoocCount: number = 2,
-  minJaccard: number = 0.05
+  minJaccard: number = 0.05,
+  posFilter?: Set<PosType>
 ): { nodes: CooccurrenceNode[]; edges: CooccurrenceEdge[] } {
   // まず上位頻出単語を選抜
-  const allFreqs = computeWordFrequencies(rows, tokenMap, 2);
+  const allFreqs = computeWordFrequencies(rows, tokenMap, 2, posFilter);
   const targetWords = allFreqs.slice(0, topWordsCount);
   const targetWordSet = new Set(targetWords.map(w => w.word));
   const wordDocMap = new Map<string, Set<string>>();
@@ -339,12 +532,13 @@ export function computeNgrams(
 
     for (let i = 0; i <= tokens.length - n; i++) {
       const slice = tokens.slice(i, i + n);
-      const phrase = slice.map(t => t.word).join(' ');
+      const normalizedWords = slice.map(t => t.normalized);
+      const phrase = normalizedWords.join(' ');
       const existing = ngramMap.get(phrase);
       if (existing) {
         existing.count += 1;
       } else {
-        ngramMap.set(phrase, { count: 1, words: slice.map(t => t.word) });
+        ngramMap.set(phrase, { count: 1, words: normalizedWords });
       }
     }
   }
@@ -357,5 +551,5 @@ export function computeNgrams(
   }
 
   list.sort((a, b) => b.count - a.count);
-  return list.slice(0, 50);
+  return list.slice(0, 60);
 }

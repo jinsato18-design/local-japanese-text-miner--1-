@@ -116,6 +116,16 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                   完全一致だけでなく、<code>*ます</code> や <code>～ます</code> のようなワイルドカード指定にも対応しています。
                 </p>
               </div>
+
+              <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
+                <span className="font-bold text-slate-800">ユーザー辞書・感情判定カスタマイズ（極性辞書・同義語・複合語）</span>
+                <p className="text-slate-500 mt-0.5 leading-relaxed">
+                  ヘッダーの「辞書・判定設定」から、業界やアンケート内容に合わせた解析ルールを細かく調整できます。<br/>
+                  <strong>1. ポジネガ極性辞書・閾値</strong>: <code>単語:重み</code>（例: <code>使いやすい:2</code>）で独自語句を追加し、ポジ／ネガの判定閾値、否定語反転ON/OFF、標準内蔵辞書の利用有無を設定できます。<br/>
+                  <strong>2. 同義語・表記ゆれ統一</strong>: <code>変換元1, 変換元2 =&gt; 代表語</code>（例: <code>スマホ, スマートフォン =&gt; スマホ</code>）の形式で表記ゆれを代表語へ名寄せします（<code>#</code> / <code>//</code> 始まりはコメント）。<br/>
+                  <strong>3. 複合語・専門用語（分割防止）</strong>: カンマ・改行区切りで登録した2文字以上の語句を、形態素分割でバラバラにせず1つの名詞として保護します。
+                </p>
+              </div>
             </div>
           </div>
 

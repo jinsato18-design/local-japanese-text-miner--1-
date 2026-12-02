@@ -18,17 +18,34 @@ export interface ColumnMappingConfig {
   scoreCols: string[];
 }
 
+export interface SentimentConfig {
+  positiveThreshold: number;
+  negativeThreshold: number;
+  enableNegation: boolean;
+  useDefaultDict: boolean;
+  customPositiveWords: string;
+  customNegativeWords: string;
+}
+
+export interface TextMiningRuleConfig {
+  synonymRules: string;
+  compoundWords: string;
+}
+
 export interface AnalysisParams {
   posFilter: ('noun' | 'verb' | 'adj' | 'other')[];
   minFreq: number;
   customStopwords: string;
   cooccurrenceMinFreq: number;
   jaccardThreshold: number;
+  cooccurrenceTopN?: number;
 }
 
 export interface SavedAnalysisConfig extends AnalysisParams {
   columnMapping: ColumnMappingConfig;
   excludeOptions?: ExcludeOptions;
+  sentimentConfig?: SentimentConfig;
+  miningRules?: TextMiningRuleConfig;
 }
 
 export type ExcludeCategory = 'particle' | 'auxiliary' | 'conjunction' | 'symbol' | 'pronoun' | 'dependent';
@@ -49,6 +66,8 @@ export interface WordToken {
   normalized: string;
   pos: PosType;
   sentimentScore: number;
+  startIndex: number;
+  endIndex: number;
 }
 
 export interface WordFrequency {

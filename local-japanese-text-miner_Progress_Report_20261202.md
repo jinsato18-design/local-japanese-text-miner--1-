@@ -56,3 +56,22 @@
 - 環境上の補足: PATH上に `npx`/`npm` が未設定だったため、システム内に存在する Node 実行ファイル（`C:\Users\j.sato\AppData\Local\ms-playwright-go\1.57.0\node.exe`）からローカルの TypeScript / Vite を直接実行して検証。
 - TypeScript 型チェック（`node.exe .\node_modules\typescript\bin\tsc --noEmit`）: エラー 0 件（exit code 0）。
 - 本番ビルド（`frontend/` 配下で `node.exe ..\node_modules\vite\bin\vite.js build`）: 正常終了（exit code 0、`dist/index.html  1,085.27 kB │ gzip: 295.78 kB`）。
+
+---
+
+### 6. README.md への「ユーザー辞書・判定ルール設定」利用方法追記（2026-12-02 16:21）
+- `README.md` の「主な機能」を最新機能（辞書カスタマイズ・設定プロファイル・可視化機能）に合わせて更新。
+- `README.md` に「ユーザー辞書・判定ルール設定の使い方」セクションを新設し、以下を具体例付きで記載：
+  1. ポジネガ極性辞書・閾値（閾値調整、否定語反転 `-0.8` の対象、内蔵辞書ON/OFF、`単語:重み` 書式と省略時デフォルト・自動符号補正）
+  2. 同義語・表記ゆれ統一（`=>` / `->` / `→` / `＝＞`、`#` / `//` コメント行、大文字小文字不問、具体例）
+  3. 複合語・専門用語（カンマ/改行区切り、2文字以上有効、長い語優先保護、1文字・非自立語除外の回避）
+  4. 実践的なチューニングの流れ（複合語保護 → 同義語名寄せ → 極性辞書・閾値微調整）と `.json` 保存/読込・初期化方法
+
+---
+
+### 7. ツール内使い方モーダル（HelpModal.tsx）への詳細ガイド追記（2026-12-02 16:23）
+- `frontend/components/HelpModal.tsx` に「ユーザー辞書・判定ルール設定の詳しい使い方」専用セクションを新設。
+- `README.md` よりも踏み込んだ具体例・挙動仕様（否定語 6 文字以内の `-0.8` 反転計算例と同一文内複数出現時の個別位置判定、全角コロン・符号自動補正、内蔵辞書 OFF 時の挙動、複合語と短い語の競合時の長い語優先ルール、実践チューニング 3 ステップと KWIC 本文検索の注意点）をコード例付きで記載。
+- 検証結果（最終編集後）:
+  - TypeScript 型チェック（`node.exe .\node_modules\typescript\bin\tsc --noEmit`）: 終了コード 0（エラー 0 件）
+  - 本番ビルド（`frontend/` 配下で `node.exe ..\node_modules\vite\bin\vite.js build`）: 終了コード 0（`dist/index.html  1,095.15 kB │ gzip: 297.64 kB`、1.84s）

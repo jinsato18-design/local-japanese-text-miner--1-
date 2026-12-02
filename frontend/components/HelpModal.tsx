@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, HelpCircle, ShieldCheck, FileSpreadsheet, Cpu, Sparkles } from 'lucide-react';
+import { X, HelpCircle, ShieldCheck, FileSpreadsheet, Cpu, Sparkles, BookOpen } from 'lucide-react';
 import licensesText from '../../THIRD_PARTY_LICENSES.txt?raw';
 
 interface HelpModalProps {
@@ -118,13 +118,111 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
               </div>
 
               <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
-                <span className="font-bold text-slate-800">ユーザー辞書・感情判定カスタマイズ（極性辞書・同義語・複合語）</span>
-                <p className="text-slate-500 mt-0.5 leading-relaxed">
-                  ヘッダーの「辞書・判定設定」から、業界やアンケート内容に合わせた解析ルールを細かく調整できます。<br/>
-                  <strong>1. ポジネガ極性辞書・閾値</strong>: <code>単語:重み</code>（例: <code>使いやすい:2</code>）で独自語句を追加し、ポジ／ネガの判定閾値、否定語反転ON/OFF、標準内蔵辞書の利用有無を設定できます。<br/>
-                  <strong>2. 同義語・表記ゆれ統一</strong>: <code>変換元1, 変換元2 =&gt; 代表語</code>（例: <code>スマホ, スマートフォン =&gt; スマホ</code>）の形式で表記ゆれを代表語へ名寄せします（<code>#</code> / <code>//</code> 始まりはコメント）。<br/>
-                  <strong>3. 複合語・専門用語（分割防止）</strong>: カンマ・改行区切りで登録した2文字以上の語句を、形態素分割でバラバラにせず1つの名詞として保護します。
+                <span className="font-bold text-slate-800">ユーザー辞書・感情判定カスタマイズ</span>
+                <p className="text-slate-500 mt-0.5">
+                  ヘッダーの「辞書・判定設定」から極性辞書・閾値・同義語・複合語をカスタマイズできます。詳細な書き方や実践手順は下の専用セクションをご参照ください。
                 </p>
+              </div>
+            </div>
+          </div>
+
+          {/* ユーザー辞書・判定ルール設定の詳細ガイド */}
+          <div>
+            <h3 className="font-bold text-slate-800 text-sm mb-2 flex items-center gap-1.5">
+              <BookOpen className="w-4 h-4 text-indigo-600" />
+              ユーザー辞書・判定ルール設定の詳しい使い方
+            </h3>
+            <div className="space-y-3">
+              <div className="p-3 bg-indigo-50/70 rounded-lg border border-indigo-200 text-indigo-950 space-y-1">
+                <span className="font-bold block">基本操作・保存・リセット</span>
+                <p className="text-indigo-900/80">
+                  ヘッダー右上の「<strong>辞書・判定設定</strong>」ボタンから3つの設定タブを編集し、「<strong>設定を反映して再解析</strong>」を押すと全データに対して即座に再解析を実行します。<br/>
+                  設定内容はブラウザ（<code>localStorage</code>）に自動保存されるほか、ヘッダーの「<strong>設定保存</strong>」「<strong>設定読込</strong>」で <code>.json</code> ファイルとして共有・復元できます。初期状態に戻したい場合はモーダル内の「<strong>初期値に戻す</strong>」または画面上部の「<strong>設定を初期化</strong>」を使用してください。
+                </p>
+              </div>
+
+              {/* 1. ポジネガ極性辞書・閾値 */}
+              <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-2">
+                <span className="font-bold text-slate-800 block">1. ポジネガ極性辞書・閾値</span>
+                <ul className="list-disc list-inside space-y-1 text-slate-600 ml-1">
+                  <li>
+                    <strong>判定閾値（初期値: ポジティブ 0.8 / ネガティブ -0.8）</strong>:
+                    各単語の重み合計（＋定型フレーズ加減点）がポジティブ閾値<strong>以上</strong>で「ポジティブ」、ネガティブ閾値<strong>以下</strong>で「ネガティブ」、その間が「中立」になります。厳しい基準にしたい場合は <code>1.5</code> / <code>-1.5</code>、細かい表現も拾いたい場合は <code>0.5</code> / <code>-0.5</code> へ変更します。
+                  </li>
+                  <li>
+                    <strong>直後の否定語によるスコア反転（初期値: ON）</strong>:
+                    極性語の直後 <strong>6文字以内</strong> に否定表現（<code>ない</code>・<code>ません</code>・<code>なく</code>・<code>ず</code>・<code>ぬ</code>・<code>はない</code>・<code>がない</code>・<code>もない</code>・<code>じゃない</code>・<code>ではない</code> 等）が続くと、その語のスコアに <strong><code>-0.8</code></strong> を掛けて反転します（例：<code>便利 (+2)</code>＋<code>ではない</code> → <code>-1.6</code>）。同一文中に同じ語が複数回出ても出現位置ごとに個別判定されます。
+                  </li>
+                  <li>
+                    <strong>標準内蔵辞書をベースに使用（初期値: ON）</strong>:
+                    ON の場合は内蔵極性辞書＋定型フレーズ加減点（<code>±1.5</code>）をベースにし、カスタム入力で同じ単語の重みを上書き・追加します。OFF にすると内蔵辞書と定型フレーズ加減点を無効化し、下のユーザー辞書のみで判定します。
+                  </li>
+                  <li>
+                    <strong>書式と自動補正</strong>:
+                    カンマ（<code>,</code>・<code>、</code>）または改行区切りで <code>単語:重み</code>（全角コロン <code>：</code> 可）を入力します。重みを省略するとポジティブ欄は <code>+2</code>、ネガティブ欄は <code>-2</code> が自動設定され、符号を逆に入力した場合も自動で補正されます。
+                  </li>
+                </ul>
+                <div className="bg-slate-800 text-slate-200 p-2.5 rounded-lg font-mono text-[11px] overflow-x-auto leading-relaxed">
+                  # ポジティブ欄の例（重み省略時は +2、-2 と書いても +2 に補正）<br />
+                  使いやすい:2, 分かりやすい:2, サクサク:2.5, 助かる<br />
+                  <br />
+                  # ネガティブ欄の例（重み省略時は -2、2 と書いても -2 に補正）<br />
+                  使いづらい:-2.5, 分かりづらい:-2, 重い:-1.5, 文字化け
+                </div>
+              </div>
+
+              {/* 2. 同義語・表記ゆれ統一 */}
+              <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-2">
+                <span className="font-bold text-slate-800 block">2. 同義語・表記ゆれ統一</span>
+                <ul className="list-disc list-inside space-y-1 text-slate-600 ml-1">
+                  <li>
+                    <strong>書式</strong>: 1行1ルールで <code>変換元1, 変換元2 =&gt; 代表語</code> の形式で記述します（<code>-&gt;</code>・<code>→</code>・<code>＝＞</code> も可、変換元は <code>,</code> / <code>、</code> 区切り）。
+                  </li>
+                  <li>
+                    <strong>コメント・大小文字</strong>: <code>#</code> または <code>//</code> で始まる行は無視されます。英字の大文字・小文字は区別せず小文字基準で統合されます。
+                  </li>
+                  <li>
+                    <strong>反映範囲</strong>: 頻度ランキング、ワードクラウド、共起ネットワーク、2-gram / 3-gram のすべてで代表語に合算され、極性辞書も代表語で参照できます。
+                  </li>
+                </ul>
+                <div className="bg-slate-800 text-slate-200 p-2.5 rounded-lg font-mono text-[11px] overflow-x-auto leading-relaxed">
+                  綺麗, きれい =&gt; 綺麗<br />
+                  スマホ, スマートフォン, 携帯 =&gt; スマホ<br />
+                  # 英語・略語の表記ゆれを統一<br />
+                  UI, 画面構成 -&gt; ui<br />
+                  csv出力, CSVエクスポート → csvエクスポート
+                </div>
+              </div>
+
+              {/* 3. 複合語・専門用語（分割防止） */}
+              <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-2">
+                <span className="font-bold text-slate-800 block">3. 複合語・専門用語（分割防止）</span>
+                <ul className="list-disc list-inside space-y-1 text-slate-600 ml-1">
+                  <li>
+                    <strong>書式と有効条件</strong>: カンマ（<code>,</code>・<code>、</code>）または改行区切りで入力します（<strong>2文字以上</strong>が有効）。
+                  </li>
+                  <li>
+                    <strong>長い語優先・名詞保護</strong>: 形態素分割前に<strong>文字数の長い語から優先して重複なく</strong>保護し、1つの「<strong>名詞</strong>」トークンとして抽出します（例：<code>CSV</code> と <code>CSVエクスポート</code> を両方登録した場合は <code>CSVエクスポート</code> が優先）。
+                  </li>
+                  <li>
+                    <strong>除外ルールの回避</strong>: 保護された複合語は「1文字除外」や「非自立語除外」で消えません。
+                  </li>
+                </ul>
+                <div className="bg-slate-800 text-slate-200 p-2.5 rounded-lg font-mono text-[11px] overflow-x-auto leading-relaxed">
+                  CSVエクスポート, ダークモード, チャットボット<br />
+                  カスタマーサポート<br />
+                  スマホアプリ
+                </div>
+              </div>
+
+              {/* 実践チューニング例 */}
+              <div className="p-3 bg-emerald-50/70 rounded-lg border border-emerald-200 space-y-1.5 text-emerald-950">
+                <span className="font-bold block">実践チューニングのおすすめ手順（複合語 → 同義語 → 極性辞書）</span>
+                <ol className="list-decimal list-inside space-y-1 text-emerald-900/90 ml-1">
+                  <li><strong>複合語で分断を防ぐ</strong>：頻度表や N-gram を見て「CSV / エクスポート」のように割れている語を「複合語・専門用語」へ登録します。</li>
+                  <li><strong>同義語で表記をまとめる</strong>：保護後の語も含め、<code>csv出力, CSVエクスポート =&gt; CSVエクスポート</code> のように「同義語・表記ゆれ統一」で名寄せします。</li>
+                  <li><strong>極性辞書と閾値を微調整する</strong>：<code>サクサク:2.5</code> や <code>文字化け:-2.5</code> を追加し、「KWIC・原文」タブで各行の感情スコアバッジ（例: <code>ポジティブ (+2.5)</code>）を確認しながら閾値を調整します（※KWICの本文検索は原文に対する部分一致となる点にご注意ください）。</li>
+                </ol>
               </div>
             </div>
           </div>

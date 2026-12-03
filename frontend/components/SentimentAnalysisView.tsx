@@ -1,7 +1,9 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { SurveyRow } from '../types';
 import { ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, Legend } from 'recharts';
 import { Smile, Meh, Frown, TrendingUp } from 'lucide-react';
+import { ChartExportButton } from './ChartExportButton';
+import { exportSvgToPng } from '../utils/imageExporter';
 
 interface SentimentAnalysisViewProps {
   rows: SurveyRow[];
@@ -12,6 +14,8 @@ interface SentimentAnalysisViewProps {
 }
 
 export const SentimentAnalysisView: React.FC<SentimentAnalysisViewProps> = ({ rows, attributeCols = [], textCols = [], scoreCols = [], selectedScoreCol = '' }) => {
+  const pieChartRef = useRef<HTMLDivElement>(null);
+  const barChartRef = useRef<HTMLDivElement>(null);
   const [axis1, setAxis1] = useState<string>(attributeCols[0] || 'カテゴリ');
   const [axis2, setAxis2] = useState<string>('なし');
 

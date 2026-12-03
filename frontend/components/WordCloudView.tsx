@@ -85,13 +85,13 @@ export const WordCloudView: React.FC<WordCloudViewProps> = ({
           </div>
 
           {activeColorMode === 'sentiment' ? (
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3" data-export-legend="true">
               <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>好意・ポジティブ</span>
               <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-slate-400"></span>中立</span>
               <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-red-500"></span>不満・ネガティブ</span>
             </div>
           ) : (
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3" data-export-legend="true">
               <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-blue-500"></span>名詞</span>
               <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>形容詞</span>
               <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-violet-500"></span>動詞</span>
@@ -101,7 +101,7 @@ export const WordCloudView: React.FC<WordCloudViewProps> = ({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-3 min-h-[320px] p-6 bg-slate-50/60 rounded-lg select-none">
+      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-3 min-h-[320px] p-6 bg-slate-50/60 rounded-lg select-none" data-export-cloud-area="true">
         {topWords.length === 0 ? (
           <p className="text-slate-400 text-sm">該当する単語がありません</p>
         ) : (

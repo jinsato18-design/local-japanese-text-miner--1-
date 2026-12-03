@@ -1,5 +1,7 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { WordFrequency } from '../types';
+import { ChartExportButton } from './ChartExportButton';
+import { exportWordCloudToPng } from '../utils/imageExporter';
 
 interface WordCloudViewProps {
   words: WordFrequency[];
@@ -15,6 +17,7 @@ export const WordCloudView: React.FC<WordCloudViewProps> = ({
   maxWords = 60,
 }) => {
   const [activeColorMode, setActiveColorMode] = useState<'sentiment' | 'pos'>(colorMode);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setActiveColorMode(colorMode);
@@ -41,13 +44,21 @@ export const WordCloudView: React.FC<WordCloudViewProps> = ({
   };
 
   return (
-    <div className="w-full bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
+    <div className="w-full bg-white rounded-xl border border-slate-200 p-6 shadow-sm" ref={containerRef}>
       <div className="flex flex-wrap items-center justify-between mb-4 pb-3 border-b border-slate-100 gap-3">
         <div>
           <h3 className="text-base font-semibold text-slate-800">ワードクラウド (Top {maxWords}単語)</h3>
           <p className="text-xs text-slate-500">文字の大きさは出現頻度を表します。クリックするとその単語を含む回答を即座に絞り込みます。</p>
         </div>
         <div className="flex flex-wrap items-center gap-3 text-xs">
+          <ChartExportButton
+            onExportPng={() => {
+              if (containerRef.current) {
+                exportWordCloudToPng(containerRef.current, 'wordcloud', `ワードクラウド (Top ${maxWords}単語)`);
+              }
+            }}
+            disabled={topWords.length === 0}
+          />
           <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
             <button
               type="button"

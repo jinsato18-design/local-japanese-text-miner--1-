@@ -55,6 +55,8 @@ import {
   BookOpen
 } from 'lucide-react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip } from 'recharts';
+import { ChartExportButton } from './components/ChartExportButton';
+import { exportSvgToPng, formatDate } from './utils/imageExporter';
 
 const DEFAULT_EXCLUDE_OPTIONS: ExcludeOptions = {
   particle: true,
@@ -75,6 +77,7 @@ function getPosLabel(pos: PosType): string {
 }
 
 export default function App() {
+  const top10ChartRef = React.useRef<HTMLDivElement>(null);
   const [baseRows, setBaseRows] = useState<SurveyRow[]>([]);
   const [rows, setRows] = useState<SurveyRow[]>([]);
   const [tokenMap, setTokenMap] = useState<Map<string, WordToken[]>>(new Map());
@@ -114,6 +117,29 @@ export default function App() {
   const [isCsvModalOpen, setIsCsvModalOpen] = useState(false);
   const [rawCsvData, setRawCsvData] = useState<Record<string, string>[]>([]);
   const [csvHeaders, setCsvHeaders] = useState<string[]>([]);
+
+  const handleExportFrequenciesCSV = () => {
+    const csvData = wordFrequencies.map((w, index) => ({
+      順位: index + 1,
+      出現単語: w.word,
+      品詞: getPosLabel(w.pos),
+      '出現総数(TF)': w.count,
+      '出現文書数(DF)': w.docFrequency,
+      '文書カバー率': `${summary.totalRows > 0 ? ((w.docFrequency / summary.totalRows) * 100).toFixed(1) : 0}%`,
+      '極性平均': w.sentimentAvg.toFixed(2),
+      ...(selectedScoreCol ? { '平均スコア': w.scoreAvg !== undefined ? w.scoreAvg.toFixed(2) : '-' } : {})
+    }));
+    const BOM = '\uFEFF';
+    const csvContent = BOM + Papa.unparse(csvData);
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `word_frequency_ranking_${formatDate(new Date())}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
 
   // localStorageからの復元
   useEffect(() => {
@@ -1178,18 +1204,27 @@ export default function App() {
 
             {/* 上位頻出語バーチャート & ワードクラウドPreview */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
+              <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm" ref={top10ChartRef}>
                 <div className="flex items-center justify-between mb-4">
                   <div>
                     <h3 className="text-base font-semibold text-slate-800">最頻出キーワード Top 10</h3>
                     <p className="text-xs text-slate-500">アンケート全体で最も言及された単語</p>
                   </div>
-                  <button
-                    onClick={() => setActiveTab('frequencies')}
-                    className="text-xs text-indigo-600 hover:underline font-medium"
-                  >
-                    全ランキングへ
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <ChartExportButton
+                      onExportPng={() => {
+                        if (top10ChartRef.current) {
+                          exportSvgToPng(top10ChartRef.current, 'top10_keywords', '最頻出キーワード Top 10');
+                        }
+                      }}
+                    />
+                    <button
+                      onClick={() => setActiveTab('frequencies')}
+                      className="text-xs text-indigo-600 hover:underline font-medium"
+                    >
+                      全ランキングへ
+                    </button>
+                  </div>
                 </div>
                 <div className="h-64">
                   <ResponsiveContainer width="100%" height="100%">
@@ -1222,6 +1257,14 @@ export default function App() {
                 <h3 className="text-base font-semibold text-slate-800">単語出現頻度 (TF / DFランキング)</h3>
                 <p className="text-xs text-slate-500">単語をクリックすると、その単語を含む回答原文を一覧表示します。</p>
               </div>
+              <button
+                onClick={handleExportFrequenciesCSV}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors"
+                title="CSV形式で保存"
+              >
+                <Download size={14} />
+                CSV出力
+              </button>
             </div>
 
             <div className="overflow-x-auto">

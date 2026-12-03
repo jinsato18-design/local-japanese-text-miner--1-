@@ -141,9 +141,20 @@ export const SentimentAnalysisView: React.FC<SentimentAnalysisViewProps> = ({ ro
       {/* チャートレイアウト */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* 円グラフ */}
-        <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-          <h3 className="text-base font-semibold text-slate-800 mb-1">全体感情分布</h3>
-          <p className="text-xs text-slate-500 mb-4">アンケート全体のポジティブ・ニュートラル・ネガティブの比率</p>
+        <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm" ref={pieChartRef}>
+          <div className="flex justify-between items-start mb-4">
+            <div>
+              <h3 className="text-base font-semibold text-slate-800 mb-1">全体感情分布</h3>
+              <p className="text-xs text-slate-500">アンケート全体のポジティブ・ニュートラル・ネガティブの比率</p>
+            </div>
+            <ChartExportButton
+              onExportPng={() => {
+                if (pieChartRef.current) {
+                  exportSvgToPng(pieChartRef.current, 'sentiment_pie', '全体感情分布');
+                }
+              }}
+            />
+          </div>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
@@ -168,23 +179,28 @@ export const SentimentAnalysisView: React.FC<SentimentAnalysisViewProps> = ({ ro
         </div>
 
         {/* 属性・カテゴリ別クロス分析 */}
-        <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col">
+        <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col" ref={barChartRef}>
           <div className="flex justify-between items-start mb-4">
             <div>
               <h3 className="text-base font-semibold text-slate-800 mb-1">2軸クロス集計分析</h3>
               <p className="text-xs text-slate-500">属性を掛け合わせてポジネガ傾向を比較</p>
             </div>
-            <div className="flex flex-col gap-2 text-xs">
-              <div className="flex items-center gap-2">
-                <span className="text-slate-500 w-12">軸1(主):</span>
-                <select value={axis1} onChange={e => setAxis1(e.target.value)} className="border border-slate-300 rounded px-2 py-1 bg-slate-50 w-32">
-                  <option value="カテゴリ">カテゴリ(自動)</option>
+            <div className="flex flex-col gap-2 items-end">
+              <ChartExportButton
+                onExportPng={() => {
+                  if (barChartRef.current) {
+                    exportSvgToPng(barChartRef.current, 'sentiment_crosstab', `2軸クロス集計分析 (${axis1}${axis2 !== 'なし' ? ' × ' + axis2 : ''})`);
+                  }
+                }}
+              />
+              <div className="flex items-center gap-2 text-xs">
+                <span className="text-slate-500">軸1(主):</span>
+                <select value={axis1} onChange={e => setAxis1(e.target.value)} className="border border-slate-300 rounded px-2 py-1 bg-slate-50 w-24">
+                  <option value="カテゴリ">カテゴリ</option>
                   {attributeCols.map(c => <option key={c} value={c}>{c}</option>)}
                 </select>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-slate-500 w-12">軸2(副):</span>
-                <select value={axis2} onChange={e => setAxis2(e.target.value)} className="border border-slate-300 rounded px-2 py-1 bg-slate-50 w-32">
+                <span className="text-slate-500 ml-1">軸2(副):</span>
+                <select value={axis2} onChange={e => setAxis2(e.target.value)} className="border border-slate-300 rounded px-2 py-1 bg-slate-50 w-24">
                   <option value="なし">-- なし --</option>
                   {attributeCols.filter(c => c !== axis1).map(c => <option key={c} value={c}>{c}</option>)}
                 </select>

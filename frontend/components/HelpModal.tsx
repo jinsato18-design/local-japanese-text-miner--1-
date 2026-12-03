@@ -110,6 +110,11 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
               </div>
 
               <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
+                <span className="font-bold text-slate-800">グラフ・図解の画像保存 (PNG / SVG)</span>
+                <p className="text-slate-500 mt-0.5">各グラフ右上の「PNG保存」ボタンから、報告書やスライドにそのまま貼り付けられる白背景の高解像度画像を出力できます。共起ネットワーク等はSVG形式のベクター保存にも対応しています。</p>
+              </div>
+
+              <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
                 <span className="font-bold text-slate-800">対象外ワード（ストップワード）の柔軟な指定</span>
                 <p className="text-slate-500 mt-0.5">
                   画面上部の入力欄から、除外したい語句をカンマ区切りで指定できます。<br/>

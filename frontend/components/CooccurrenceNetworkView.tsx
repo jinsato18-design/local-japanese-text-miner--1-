@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { CooccurrenceNode, CooccurrenceEdge } from '../types';
 import { Maximize2, RefreshCw, ZoomIn, ZoomOut, Sliders } from 'lucide-react';
+import { ChartExportButton } from './ChartExportButton';
+import { exportSvgToPng, exportSvgFile } from '../utils/imageExporter';
 
 interface CooccurrenceNetworkProps {
   nodes: CooccurrenceNode[];
@@ -196,6 +198,18 @@ export const CooccurrenceNetworkView: React.FC<CooccurrenceNetworkProps> = ({
 
         {/* コントロール群 */}
         <div className="flex flex-wrap items-center gap-3">
+          <ChartExportButton
+            onExportPng={() => {
+              if (svgRef.current) {
+                exportSvgToPng(svgRef.current, 'cooccurrence_network', '共起ネットワーク');
+              }
+            }}
+            onExportSvg={() => {
+              if (svgRef.current) {
+                exportSvgFile(svgRef.current, 'cooccurrence_network');
+              }
+            }}
+          />
           <div className="flex items-center gap-1.5 text-xs text-slate-600 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg">
             <span>抽出語数 {topN}語</span>
             <input

@@ -47715,6 +47715,56 @@ var HelpModal = ({ isOpen, onClose }) => {
 						})] }),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
 							className: "font-bold text-slate-800 text-sm mb-2 flex items-center gap-1.5",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BookOpen, { className: "w-4 h-4 text-indigo-600" }), "辞書・算出基準・仕様の要点"]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "space-y-2.5",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "p-3 bg-slate-50 rounded-lg border border-slate-200",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "font-bold text-slate-800",
+										children: "初期設定の辞書・感情判定"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+										className: "text-slate-500 mt-0.5",
+										children: "初期状態で助詞や記号などの語種、および汎用語（さん、とき、思う 等）が除外されます。感情判定はスコア合算・直後の否定反転（-0.8倍）・閾値（±0.8）により判定されます。"
+									})]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "p-3 bg-slate-50 rounded-lg border border-slate-200",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "font-bold text-slate-800",
+										children: "セグメント比較とスコア"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+										className: "text-slate-500 mt-0.5",
+										children: "特徴語 Top 10 は他との相対比較ではなく「セグメント内出現回答数順」で抽出し、カバー率（出現回答数÷総回答数）を表示します。スコア（★）は有効回答の単純平均です。"
+									})]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "p-3 bg-slate-50 rounded-lg border border-slate-200",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "font-bold text-slate-800",
+										children: "仕様とデータ保持"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+										className: "text-slate-500 mt-0.5",
+										children: [
+											"絞り込みは列間AND／列内ORです。共起ネットワークは上位語からJaccard上位5件のエッジを優先描画します。CSVはBOM付きUTF-8で出力され、設定は保存可能ですが",
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "元データはブラウザ終了で消去" }),
+											"されます。"
+										]
+									})]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "p-3 bg-indigo-50/70 rounded-lg border border-indigo-200 text-indigo-950 font-medium text-center",
+									children: [
+										"※ 辞書・ストップワードの全一覧や算出基準・仕様の詳細は、リポジトリの ",
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "README.md" }),
+										" をご参照ください。"
+									]
+								})
+							]
+						})] }),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
+							className: "font-bold text-slate-800 text-sm mb-2 flex items-center gap-1.5",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ShieldCheck, { className: "w-4 h-4 text-indigo-600" }), "利用条件・免責事項（オープンソースライセンス）"]
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "space-y-2.5",

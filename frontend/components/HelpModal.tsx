@@ -232,6 +232,37 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
             </div>
           </div>
 
+          {/* 辞書・算出基準・仕様の詳細（要点） */}
+          <div>
+            <h3 className="font-bold text-slate-800 text-sm mb-2 flex items-center gap-1.5">
+              <BookOpen className="w-4 h-4 text-indigo-600" />
+              辞書・算出基準・仕様の要点
+            </h3>
+            <div className="space-y-2.5">
+              <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
+                <span className="font-bold text-slate-800">初期設定の辞書・感情判定</span>
+                <p className="text-slate-500 mt-0.5">
+                  初期状態で助詞や記号などの語種、および汎用語（さん、とき、思う 等）が除外されます。感情判定はスコア合算・直後の否定反転（-0.8倍）・閾値（±0.8）により判定されます。
+                </p>
+              </div>
+              <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
+                <span className="font-bold text-slate-800">セグメント比較とスコア</span>
+                <p className="text-slate-500 mt-0.5">
+                  特徴語 Top 10 は他との相対比較ではなく「セグメント内出現回答数順」で抽出し、カバー率（出現回答数÷総回答数）を表示します。スコア（★）は有効回答の単純平均です。
+                </p>
+              </div>
+              <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
+                <span className="font-bold text-slate-800">仕様とデータ保持</span>
+                <p className="text-slate-500 mt-0.5">
+                  絞り込みは列間AND／列内ORです。共起ネットワークは上位語からJaccard上位5件のエッジを優先描画します。CSVはBOM付きUTF-8で出力され、設定は保存可能ですが<strong>元データはブラウザ終了で消去</strong>されます。
+                </p>
+              </div>
+              <div className="p-3 bg-indigo-50/70 rounded-lg border border-indigo-200 text-indigo-950 font-medium text-center">
+                ※ 辞書・ストップワードの全一覧や算出基準・仕様の詳細は、リポジトリの <code>README.md</code> をご参照ください。
+              </div>
+            </div>
+          </div>
+
           {/* 利用条件・免責事項 */}
           <div>
             <h3 className="font-bold text-slate-800 text-sm mb-2 flex items-center gap-1.5">
